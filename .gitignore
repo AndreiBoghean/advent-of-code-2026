@@ -1,0 +1,7 @@
+# rust stuff
+target
+Cargo.lock
+
+# nix stuff
+.direnv
+.envrc
