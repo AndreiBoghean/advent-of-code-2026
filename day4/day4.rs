@@ -1,6 +1,14 @@
 use std::error::Error;
 use std::fs;
 
+macro_rules! eprintln {
+    ($($rest:tt)*) => {
+        #[cfg(NOTdebug_assertions)]
+        std::eprintln!($($rest)*)
+    }
+}
+
+
 fn validate_prog(prog: String, compression: String) -> bool {
     let mut comp_i: usize = 0;
     for c in prog.chars() {
@@ -8,55 +16,6 @@ fn validate_prog(prog: String, compression: String) -> bool {
         comp_i = (comp_i+1) % compression.len();
     }
     return true;
-}
-
-fn permute_wildcards(compression: String) -> Vec<String> {
-    eprintln!("permutting wildcards for {}", compression);
-    // takes a compression string, with wildcards, and returns every possible replacement.
-    let mut greggs: Vec<String> = Vec::new();
-    greggs.push("".to_string());
-    for c in compression.chars() {
-        if c != '?' {
-            for g in &mut greggs { g.push(c); }
-        }
-        else { // we're in a wildcard, so we permute.
-            let mut new_greggs: Vec<String> = Vec::new();
-            for g in greggs {
-                for opt in "roygbv".chars() {
-                    new_greggs.push(format!("{g}{opt}"))
-                }
-            }
-            greggs = new_greggs;
-        }
-    }
-
-    eprintln!("{:?}'s wildcards: {:?}", compression, greggs);
-    return greggs;
-}
-
-fn resolve_wildcard(compression_len: usize, prog: String) -> char {
-    eprintln!("given compression {:?} and program {:?}", compression_len, prog);
-
-    let mut mandates: String = "".to_string();
-    let mut range_start = 2*(compression_len+1)-1;
-    let mut range_step = compression_len+1;
-    let range_end = prog.len();
-
-    eprintln!("range {}:{}:{} says to be resolving along {:?}", range_start, range_end, range_step, (range_start..range_end).step_by(range_step).collect::<Vec<usize>>());
-    for validees in (range_start..range_end).step_by(range_step) {
-        let mandate: char = prog.chars().nth(validees).unwrap();
-        
-        if mandate == '?' { continue; }
-        if !mandates.contains(mandate) { mandates.push(mandate); }
-        // eprintln!("position {} mandates {}", validees, mandate);
-    }
-
-    eprintln!("position {} demands characters |{}|", compression_len, mandates);
-
-    if mandates.len() >= 2 { return '?'; }
-    if mandates.len() == 0 { return 'r'; }
-    return mandates.chars().nth(0).unwrap();
-    // return mandates;
 }
 
 fn minimise_prog(prog: String) -> i64 {
@@ -81,18 +40,15 @@ fn minimise_prog(prog: String) -> i64 {
         let mut cost: i64 = -1;
         for c in inst.chars() { // for shortest possibilities
             aggr.push(c);
-            println!("aggr is now {}", aggr);
+            eprintln!("aggr is now {}", aggr);
 
             let mut mandatable = true;
             let mut compression: String = "".to_string();
             for (idx, lt) in aggr.chars().enumerate() { // resolving "?"s
                 eprintln!("\nchecking letter {}-{} in {}", idx, lt, aggr);
-                // if lt != '?' { continue; }
 
-                // let aggr_l = aggr.len();
-                let aggr_l = aggr.len();
-                let mut range_start = (aggr_l)+idx;
-                let mut range_step = aggr_l;
+                let mut range_step = aggr.len();
+                let mut range_start = (range_step)+idx;
                 let range_end = inst.len();
                 let mut mandates: String = "".to_string();
 
@@ -105,19 +61,16 @@ fn minimise_prog(prog: String) -> i64 {
 
                 eprintln!("mandates: {}", mandates);
 
-                if lt == '?' {
-                    if mandates.len() >= 2 { // if the wildcard needs to be in 2 places at once...
-                        mandatable = false;
-                        break;
-                    }
+                if (lt == '?' && mandates.len() >= 2) // if the wildcard needs to be in 2 places at once...
+                    || (lt != '?' && mandates != "" && lt.to_string() != mandates) {
+                    mandatable = false;
+                    break;
                 }
-                else {
-                    eprintln!("non-wild letter {} matching with {}", lt, mandates);
-                    if mandates != "" && lt.to_string() != mandates { // if the plain characters has overlaps with non-friendlies...
-                        mandatable = false;
-                        break;
-                    }
-                }
+                // else if lt != '?' && mandates != "" && lt.to_string() != mandates { // if the plain characters has overlaps with non-friendlies...
+                //     eprintln!("non-wild letter {} matching with {}", lt, mandates);
+                //     mandatable = false;
+                //     break;
+                // }
 
                 if mandates == "" && lt == '?' { compression.push('r'); }
                 else if (mandates == "") {compression.push(lt); }
@@ -141,7 +94,7 @@ fn minimise_prog(prog: String) -> i64 {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let prog1: String = (fs::read_to_string("input1")?).trim_end().to_string(); // answ: 7984
-    let prog1long: String = prog1.replace("\n", "");
+    let prog1long: String = prog1.replace("\n", ""); // answ: 1999
     let prog2: String = "rgbrgbrgbr
 ?rv
 o??v???y
@@ -151,8 +104,9 @@ o??v???y
     let prog3: String = "rro???g?g?????r???????g???yy?v?o???vb?g???y??v?or????r?o????????r??v?r".to_string();
     let prog4: String = "r???rggr\nrrrr".to_string();
     let prog5: String = "gg?v??o".to_string();
-    let res = minimise_prog(prog1long.clone()); // solution for r???rggr is rrrgrgg (7)			      |	solution for r???rggr is rggr (4)
-    println!("instruction cost for input: {}. input length was {}", res);
+
+    let res = minimise_prog(prog1long.clone());
+    println!("instruction cost for input: {}", res);
 
     Ok(())
 }
